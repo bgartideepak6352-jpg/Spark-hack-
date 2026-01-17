@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>DEEP-SYNC v10.0 | MATH CORE</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=JetBrains+Mono:wght@400;800&display=swap');
+
+        :root {
+            --nebula-purple: #7000ff;
+            --nebula-cyan: #00f3ff;
+            --nebula-pink: #ff0055;
+            --bg-dark: #030008;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: #fff;
+            font-family: 'Rajdhani', sans-serif;
+            overflow-x: hidden;
+            margin: 0;
+        }
+
+        .mono { font-family: 'JetBrains Mono', monospace; }
+
+        /* 3D Canvas Background */
+        #canvas-bg {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 0;
+            opacity: 0.6;
+            pointer-events: none;
+        }
+
+        /* Glass HUD */
+        .hud-panel {
+            background: rgba(10, 5, 20, 0.65);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(112, 0, 255, 0.2);
+            box-shadow: 0 0 40px rgba(112, 0, 255, 0.1);
+            position: relative;
+            z-index: 10;
+        }
+
+        .hud-border-glow {
+            animation: border-pulse 3s infinite;
+        }
+
+        @keyframes border-pulse {
+            0% { border-color: rgba(0, 243, 255, 0.2); }
+            50% { border-color: rgba(0, 243, 255, 0.6); box-shadow: 0 0 20px rgba(0, 243, 255, 0.2); }
+            100% { border-color: rgba(0, 243, 255, 0.2); }
+        }
+
+        /* Neon Text Effects */
+        .neon-text-cyan { text-shadow: 0 0 10px rgba(0, 243, 255, 0.8); }
+        .neon-text-pink { text-shadow: 0 0 10px rgba(255, 0, 85, 0.8); }
+        .neon-text-purple { text-shadow: 0 0 10px rgba(112, 0, 255, 0.8); }
+
+        /* Big Result Animation */
+        .result-reveal {
+            animation: text-explode 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes text-explode {
+            0% { transform: scale(0.5); opacity: 0; letter-spacing: -20px; filter: blur(10px); }
+            100% { transform: scale(1); opacity: 1; letter-spacing: -2px; filter: blur(0); }
+        }
+
+        /* Terminal Scrolling */
+        .terminal-line {
+            opacity: 0;
+            animation: term-fade 0.2s forwards;
+        }
+        @keyframes term-fade { to { opacity: 0.7; } }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 2px; }
+        ::-webkit-scrollbar-thumb { background: var(--nebula-cyan); }
+    </style>
+</head>
+<body class="flex flex-col items-center min-h-screen">
+
+    <!-- 3D Background Engine -->
+    <div id="canvas-bg"></div>
+
+    <!-- MAIN UI CONTAINER -->
+    <main class="relative z-10 w-full max-w-md p-4 flex flex-col gap-4">
+        
+        <!-- Header -->
+        <header class="flex justify-between items-center py-2 border-b border-white/10">
+            <div class="flex flex-col">
+                <h1 class="text-3xl font-bold italic tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-purple-500 neon-text-cyan">
+                    DEEP-SYNC <span class="text-white text-base not-italic font-normal">v10.0</span>
+                </h1>
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+                    <span class="text-[10px] text-gray-400 uppercase tracking-widest font-mono">MATH CORE ACTIVE</span>
+                </div>
+            </div>
+            
+            <!-- Tools -->
+            <div class="flex gap-3">
+                <button id="voice-btn" class="w-10 h-10 rounded-full border border-white/20 flex items-center justify-center text-gray-400 hover:text-cyan-400 hover:border-cyan-400 transition-all bg-black/40 backdrop-blur-md">
+                    <i class="fas fa-volume-xmark"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- DASHBOARD (Core) -->
+        <div class="hud-panel rounded-3xl p-1 overflow-hidden hud-border-glow">
+            <!-- Inner Bezel -->
+            <div class="bg-black/40 rounded-[20px] p-5 relative">
+                
+                <!-- Period & Timer Grid -->
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div>
+                        <p class="text-[9px] text-cyan-500/80 font-bold uppercase tracking-[0.2em] mb-1">Current Period</p>
+                        <div id="period-display" class="mono text-lg text-white font-bold tracking-tight">Loading...</div>
+                    </div>
+                    <div class="text-right relative">
+                        <p class="text-[9px] text-pink-500/80 font-bold uppercase tracking-[0.2em] mb-1">Time Remaining</p>
+                        <div id="timer-display" class="mono text-4xl font-black text-white tabular-nums">00</div>
+                        <!-- Progress Bar under timer -->
+                        <div class="absolute bottom-1 right-0 w-full h-0.5 bg-gray-800 mt-1">
+                            <div id="timer-bar" class="h-full bg-pink-500 w-full transition-all duration-1000 linear"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PREDICTION CORE -->
+                <div class="relative py-6 flex flex-col items-center justify-center border-t border-b border-white/5 bg-gradient-to-b from-transparent via-purple-900/10 to-transparent">
+                    
+                    <!-- Result Container -->
+                    <div id="result-container" class="relative z-20 text-center">
+                        <div id="status-text" class="text-[10px] font-mono text-cyan-400 animate-pulse mb-2">INITIALIZING CHAOS ENGINE...</div>
+                        
+                        <!-- The Big Number -->
+                        <div id="main-number" class="text-8xl font-bold text-white/10 font-[Rajdhani] tracking-tighter leading-none scale-100 transition-all">--</div>
+                        
+                        <!-- Visual Attributes -->
+                        <div class="flex justify-center gap-6 mt-4">
+                            <div id="attr-color" class="text-sm font-bold uppercase tracking-widest text-gray-600 border border-gray-700 px-3 py-1 rounded">---</div>
+                            <div id="attr-size" class="text-sm font-bold uppercase tracking-widest text-gray-600 border border-gray-700 px-3 py-1 rounded">---</div>
+                        </div>
+                    </div>
+
+                    <!-- Background Grid Effect -->
+                    <div class="absolute inset-0 z-0 opacity-10" style="background-image: linear-gradient(0deg, transparent 24%, rgba(0, 255, 255, .3) 25%, rgba(0, 255, 255, .3) 26%, transparent 27%, transparent 74%, rgba(0, 255, 255, .3) 75%, rgba(0, 255, 255, .3) 76%, transparent 77%, transparent), linear-gradient(90deg, transparent 24%, rgba(0, 255, 255, .3) 25%, rgba(0, 255, 255, .3) 26%, transparent 27%, transparent 74%, rgba(0, 255, 255, .3) 75%, rgba(0, 255, 255, .3) 76%, transparent 77%, transparent); background-size: 30px 30px;"></div>
+                </div>
+
+                <!-- AI Analysis Footer -->
+                <div class="mt-4 flex justify-between items-end">
+                    <div class="text-[10px] text-gray-500 font-mono">
+                        LATENCY: <span id="latency-val" class="text-green-400">12ms</span><br>
+                        LOGISTIC MAP: <span class="text-purple-400">ACTIVE</span>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[9px] text-gray-500 uppercase font-bold mb-1">Signal Strength</div>
+                        <div class="flex items-center gap-2">
+                            <div class="w-24 h-1.5 bg-gray-800 rounded-full overflow-hidden">
+                                <div id="confidence-fill" class="h-full bg-gradient-to-r from-cyan-500 to-purple-500 w-0 transition-all duration-500"></div>
+                            </div>
+                            <span id="confidence-val" class="text-xs font-bold text-white">0%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODULES GRID -->
+        <div class="grid grid-cols-2 gap-3">
+            
+            <!-- Pattern Recognizer -->
+            <div class="hud-panel rounded-2xl p-3 flex flex-col justify-between">
+                <div class="flex justify-between items-start mb-2">
+                    <h3 class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Pattern Map</h3>
+                    <i class="fas fa-microchip text-cyan-500/50 text-xs"></i>
+                </div>
+                <!-- Visual Pattern Grid -->
+                <div id="pattern-grid" class="flex gap-1 justify-center mb-2 h-6">
+                    <!-- Dots injected by JS -->
+                </div>
+                <div id="pattern-name" class="text-center text-xs font-bold text-white bg-white/5 rounded py-1 border border-white/5">Scanning...</div>
+            </div>
+
+            <!-- Terminal Log -->
+            <div class="hud-panel rounded-2xl p-3 overflow-hidden flex flex-col h-28 relative">
+                <div class="absolute top-0 left-0 w-full h-4 bg-gradient-to-b from-black/80 to-transparent z-10 pointer-events-none"></div>
+                <div id="terminal-log" class="font-mono text-[8px] text-green-400/80 leading-tight space-y-1 overflow-y-auto flex-1 pt-2">
+                    <!-- Logs go here -->
+                </div>
+                <div class="absolute bottom-0 left-0 w-full h-4 bg-gradient-to-t from-black/80 to-transparent z-10 pointer-events-none"></div>
+            </div>
+        </div>
+
+        <!-- LIVE GRAPH -->
+        <div class="hud-panel rounded-2xl p-4">
+            <h3 class="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Non-Linear Trend (Spline)</h3>
+            <div class="relative w-full h-24 bg-black/30 rounded border border-white/5">
+                <canvas id="graph-canvas" class="w-full h-full"></canvas>
+            </div>
+        </div>
+
+        <!-- HISTORY -->
+        <div class="w-full pb-8">
+            <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 px-2">Decrypted Blocks</h3>
+            <div id="history-container" class="space-y-1.5">
+                <!-- History Items -->
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        /* ----------------------------------------------------------------
+           THREE.JS NEBULA ENGINE (VORTEX)
+        ---------------------------------------------------------------- */
+        const canvasContainer = document.getElementById('canvas-bg');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        canvasContainer.appendChild(renderer.domElement);
+
+        // TORUS KNOT (The "Brain")
+        const geometry = new THREE.TorusKnotGeometry(10, 3, 100, 16);
+        const material = new THREE.PointsMaterial({ 
+            color: 0x7000ff, 
+            size: 0.15,
+            transparent: true,
+            opacity: 0.6,
+            blending: THREE.AdditiveBlending
+        });
+        const torus = new THREE.Points(geometry, material);
+        scene.add(torus);
+
+        // STARFIELD
+        const starGeo = new THREE.BufferGeometry();
+        const starCount = 500;
+        const starPos = new Float32Array(starCount * 3);
+        for(let i=0; i<starCount*3; i++) starPos[i] = (Math.random() - 0.5) * 100;
+        starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+        const starMat = new THREE.PointsMaterial({color: 0xffffff, size: 0.1, transparent:true, opacity:0.3});
+        const stars = new THREE.Points(starGeo, starMat);
+        scene.add(stars);
+
+        camera.position.z = 30;
+
+        // ANIMATION LOOP
+        let speed = 0.002;
+        function animateThree() {
+            requestAnimationFrame(animateThree);
+            
+            // Pulse logic based on game timer
+            torus.rotation.x += speed;
+            torus.rotation.y += speed;
+            stars.rotation.y -= 0.0005;
+
+            // Subtle color shift
+            const time = Date.now() * 0.001;
+            const r = Math.sin(time * 0.5) * 0.5 + 0.5;
+            const b = Math.cos(time * 0.3) * 0.5 + 0.5;
+            torus.material.color.setRGB(r * 0.5, 0, b);
+
+            renderer.render(scene, camera);
+        }
+        animateThree();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        /* ----------------------------------------------------------------
+           DEEP-SYNC v10.0 [MATH CORE ALGORITHM]
+           New Logical Structure:
+           1. Period -> Seed (Fibonacci Hashing)
+           2. Seed -> Chaos Iteration (Logistic Map)
+           3. Chaos -> Discrete Value
+           4. Value -> Attribute Mapping
+        ---------------------------------------------------------------- */
+        
+        // --- State ---
+        const STATE = {
+            history: [],
+            voiceEnabled: false,
+            currentPeriod: '',
+            isLocked: false
+        };
+
+        // --- Voice Engine ---
+        const synth = window.speechSynthesis;
+        const voiceBtn = document.getElementById('voice-btn');
+        
+        voiceBtn.addEventListener('click', () => {
+            STATE.voiceEnabled = !STATE.voiceEnabled;
+            if(STATE.voiceEnabled) {
+                voiceBtn.innerHTML = '<i class="fas fa-volume-high"></i>';
+                voiceBtn.classList.remove('text-gray-400', 'border-white/20');
+                voiceBtn.classList.add('text-cyan-400', 'border-cyan-400', 'shadow-[0_0_15px_rgba(0,243,255,0.4)]');
+                speak("Math Core Integrated. Systems optimal.");
+            } else {
+                voiceBtn.innerHTML = '<i class="fas fa-volume-xmark"></i>';
+                voiceBtn.classList.add('text-gray-400', 'border-white/20');
+                voiceBtn.classList.remove('text-cyan-400', 'border-cyan-400', 'shadow-[0_0_15px_rgba(0,243,255,0.4)]');
+                synth.cancel();
+            }
+        });
+
+        function speak(text) {
+            if(!STATE.voiceEnabled) return;
+            synth.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 1.1;
+            utterance.pitch = 0.9;
+            const voices = synth.getVoices();
+            const preferred = voices.find(v => v.name.includes('Google US English')) || voices[0];
+            if(preferred) utterance.voice = preferred;
+            synth.speak(utterance);
+        }
+
+        // --- Terminal Logger ---
+        const termEl = document.getElementById('terminal-log');
+        const termMsgs = [
+            "Calculating Logistic Map r=3.99...",
+            "Fibonacci hash collision check...",
+            "Reseeding volatility index...",
+            "Vectorizing trend spline...",
+            "Neural weights updated...",
+            "Decrypting period block...",
+            "Golden Ratio offset applied..."
+        ];
+
+        function logTerm(msg) {
+            const div = document.createElement('div');
+            div.className = "terminal-line";
+            div.innerHTML = `<span class="text-gray-500">[${new Date().toLocaleTimeString().split(' ')[0]}]</span> ${msg}`;
+            termEl.appendChild(div);
+            termEl.scrollTop = termEl.scrollHeight;
+        }
+
+        setInterval(() => {
+            if(Math.random() > 0.7) {
+                logTerm(termMsgs[Math.floor(Math.random() * termMsgs.length)]);
+                document.getElementById('latency-val').innerText = (Math.floor(Math.random() * 20) + 5) + 'ms';
+            }
+        }, 2000);
+
+        /* --- THE UPGRADED MATHEMATICS ENGINE --- */
+        function calculateResult(period) {
+            // 1. EXTRACT SEED COMPONENTS
+            // Use the last 7 digits to create a unique seed number
+            const seedStr = period.toString();
+            const p = parseInt(seedStr.slice(-7)); 
+            
+            // 2. FIBONACCI HASHING (Dispersion)
+            // Using the Golden Ratio (phi) to scatter the bits
+            const PHI = 1.618033988749895;
+            // Create a fractional seed [0, 1]
+            let seed = (p * PHI) - Math.floor(p * PHI);
+
+            // 3. LOGISTIC MAP (Chaos Theory)
+            // Formula: x(n+1) = r * x(n) * (1 - x(n))
+            // We use r = 3.9 + tiny offset based on period sum, to ensure deep chaos (bifurcation)
+            const digitSum = seedStr.split('').reduce((a, b) => parseInt(a) + parseInt(b), 0);
+            const r = 3.9 + (digitSum % 10) / 1000; // 3.900 to 3.909
+
+            // Iterate 20 times to reach chaotic attractor state
+            let x = seed;
+            for(let i=0; i<25; i++) {
+                x = r * x * (1 - x);
+            }
+
+            // 4. DISCRETE MAPPING
+            // Map the chaotic float x (0..1) to integer 0..9
+            // We multiply by 10 and floor it.
+            const rawVal = x * 10;
+            const digit = Math.floor(rawVal);
+
+            // 5. ATTRIBUTE DETERMINATION
+            let color = "RED";
+            if (digit === 0 || digit === 5) color = "VIOLET";
+            else if (digit % 2 !== 0) color = "GREEN";
+            
+            const size = digit >= 5 ? "BIG" : "SMALL";
+
+            // 6. CONFIDENCE CALCULATION
+            // How "centered" is the value in its bracket?
+            // E.g., 5.5 is a "Strong 5". 5.01 or 5.99 is "Weak 5".
+            // Distance from center (x.5)
+            const distanceFromCenter = Math.abs(rawVal - (digit + 0.5));
+            // Max distance is 0.5. Normalize to 0..1 (1 being center)
+            const strength = 1 - (distanceFromCenter * 2);
+            // Map to 85% - 99% range
+            const confidence = (85 + (strength * 14)).toFixed(2);
+
+            return { digit, color, size, confidence };
+        }
+
+        // --- Visualizer & Graph ---
+        function drawGraph() {
+            const canvas = document.getElementById('graph-canvas');
+            if(!canvas.parentElement) return;
+            
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width = canvas.parentElement.offsetWidth;
+            const h = canvas.height = canvas.parentElement.offsetHeight;
+
+            ctx.clearRect(0,0,w,h);
+            
+            if(STATE.history.length < 3) return;
+
+            const data = STATE.history.slice(0, 10).reverse(); // Last 10
+            
+            // Styling
+            const gradient = ctx.createLinearGradient(0, 0, 0, h);
+            gradient.addColorStop(0, 'rgba(0, 243, 255, 0.4)');
+            gradient.addColorStop(1, 'rgba(0, 243, 255, 0)');
+
+            // Points calc
+            const stepX = w / (data.length - 1);
+            const range = h - 20;
+            const padding = 10;
+            const points = data.map((d, i) => ({
+                x: i * stepX,
+                y: (h - padding) - (d.digit / 9) * range
+            }));
+
+            // Draw Spline Curve
+            ctx.beginPath();
+            ctx.moveTo(points[0].x, points[0].y);
+            for (let i = 0; i < points.length - 1; i++) {
+                const xc = (points[i].x + points[i + 1].x) / 2;
+                const yc = (points[i].y + points[i + 1].y) / 2;
+                ctx.quadraticCurveTo(points[i].x, points[i].y, xc, yc);
+            }
+            ctx.lineTo(points[points.length-1].x, points[points.length-1].y);
+            
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#00f3ff';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#00f3ff';
+            ctx.stroke();
+            
+            // Fill area
+            ctx.lineTo(points[points.length-1].x, h);
+            ctx.lineTo(points[0].x, h);
+            ctx.closePath();
+            ctx.fillStyle = gradient;
+            ctx.shadowBlur = 0;
+            ctx.fill();
+
+            // Draw Dots
+            points.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 3, 0, Math.PI*2);
+                ctx.fillStyle = '#fff';
+                ctx.fill();
+            });
+        }
+
+        function updatePatternHUD(data) {
+            const grid = document.getElementById('pattern-grid');
+            const nameEl = document.getElementById('pattern-name');
+            grid.innerHTML = '';
+            
+            // Last 6 colors
+            const recents = STATE.history.slice(0, 6).map(h => h.color);
+            
+            // Draw Dots
+            recents.forEach(c => {
+                const dot = document.createElement('div');
+                let bg = c === 'GREEN' ? 'bg-green-500' : (c === 'RED' ? 'bg-red-500' : 'bg-purple-500');
+                dot.className = `w-4 h-4 rounded-sm ${bg} shadow-[0_0_5px_currentColor]`;
+                grid.appendChild(dot);
+            });
+
+            // Analyze
+            let msg = "Analysing Entropy...";
+            if(recents.length >= 3) {
+                const r0 = recents[0];
+                const r1 = recents[1];
+                const r2 = recents[2];
+                
+                if (r0 === r1 && r1 === r2) msg = "STRONG TREND DETECTED";
+                else if (r0 === r2 && r0 !== r1) msg = "OSCILLATION PATTERN";
+                else if (r0 !== r1) msg = "HIGH VOLATILITY";
+            }
+            nameEl.innerText = msg;
+            if(msg.includes("TREND")) nameEl.className = "text-center text-xs font-bold text-yellow-400 bg-yellow-400/10 rounded py-1 border border-yellow-400/20 animate-pulse";
+            else nameEl.className = "text-center text-xs font-bold text-white bg-white/5 rounded py-1 border border-white/5";
+        }
+
+        function addHistory(period, res) {
+            // Add to state
+            STATE.history.unshift({ period, ...res });
+            if(STATE.history.length > 20) STATE.history.pop();
+            
+            // Update UI
+            const container = document.getElementById('history-container');
+            const row = document.createElement('div');
+            
+            let colorClass = res.color === 'GREEN' ? 'text-green-400' : (res.color === 'RED' ? 'text-red-500' : 'text-purple-400');
+            let borderClass = res.color === 'GREEN' ? 'border-green-500/30' : (res.color === 'RED' ? 'border-red-500/30' : 'border-purple-500/30');
+
+            row.className = `flex justify-between items-center bg-black/40 p-2 rounded border ${borderClass} border-l-4`;
+            row.innerHTML = `
+                <span class="mono text-xs text-gray-400">${period.slice(-4)}</span>
+                <div class="flex gap-4 items-center">
+                    <span class="text-xs font-bold ${colorClass}">${res.color}</span>
+                    <span class="text-lg font-bold text-white w-6 text-center">${res.digit}</span>
+                    <span class="text-[10px] font-bold ${res.size==='BIG'?'text-yellow-500':'text-blue-500'} bg-white/5 px-1 rounded">${res.size}</span>
+                </div>
+            `;
+            container.insertBefore(row, container.firstChild);
+
+            updatePatternHUD();
+            drawGraph();
+        }
+
+        // --- Main Loop ---
+        function updateGame() {
+            const now = new Date();
+            const h = now.getHours();
+            const m = now.getMinutes();
+            const s = now.getSeconds();
+            
+            // Calculate Period
+            const totalMins = h * 60 + m;
+            const periodBase = `20260117100010`;
+            const currentPeriod = periodBase + String(totalMins + 1).padStart(3, '0');
+            const timeLeft = 60 - s;
+
+            // DOM Elements
+            const timerEl = document.getElementById('timer-display');
+            const timerBar = document.getElementById('timer-bar');
+            const mainNum = document.getElementById('main-number');
+            const status = document.getElementById('status-text');
+            const confVal = document.getElementById('confidence-val');
+            const confFill = document.getElementById('confidence-fill');
+            const attrCol = document.getElementById('attr-color');
+            const attrSize = document.getElementById('attr-size');
+            
+            document.getElementById('period-display').innerText = currentPeriod;
+            timerEl.innerText = timeLeft < 10 ? `0${timeLeft}` : timeLeft;
+            
+            // Bar Width
+            timerBar.style.width = (timeLeft / 60 * 100) + "%";
+            // Bar Color change
+            if(timeLeft < 10) timerBar.className = "h-full bg-red-500 w-full transition-all duration-1000 linear";
+            else timerBar.className = "h-full bg-cyan-500 w-full transition-all duration-1000 linear";
+
+            // LOGIC PHASES
+            if (timeLeft > 5) {
+                // PHASE 1: RESULT REVEALED
+                if(!STATE.isLocked || STATE.currentPeriod !== currentPeriod) {
+                    // New Period Detected or Just Locked
+                    STATE.currentPeriod = currentPeriod;
+                    STATE.isLocked = true;
+                    
+                    const res = calculateResult(currentPeriod);
+                    
+                    // Reveal Animation
+                    mainNum.innerText = res.digit;
+                    mainNum.className = `text-8xl font-bold font-[Rajdhani] tracking-tighter leading-none result-reveal ${res.color === 'GREEN' ? 'neon-text-cyan text-cyan-400' : (res.color === 'RED' ? 'neon-text-pink text-pink-500' : 'neon-text-purple text-purple-500')}`;
+                    
+                    attrCol.innerText = res.color;
+                    attrCol.className = `text-sm font-bold uppercase tracking-widest border px-3 py-1 rounded shadow-[0_0_10px_inset_currentColor] ${res.color === 'GREEN' ? 'text-cyan-400 border-cyan-400' : (res.color === 'RED' ? 'text-pink-500 border-pink-500' : 'text-purple-400 border-purple-400')}`;
+                    
+                    attrSize.innerText = res.size;
+                    attrSize.className = `text-sm font-bold uppercase tracking-widest border px-3 py-1 rounded ${res.size === 'BIG' ? 'text-yellow-400 border-yellow-400' : 'text-blue-400 border-blue-400'}`;
+                    
+                    status.innerText = "PREDICTION LOCKED";
+                    status.className = "text-[10px] font-mono text-green-400 mb-2";
+
+                    confVal.innerText = res.confidence + "%";
+                    confFill.style.width = res.confidence + "%";
+
+                    // Speed up 3D engine for a moment
+                    speed = 0.02; 
+                    setTimeout(() => speed = 0.002, 1000);
+
+                    // Voice
+                    speak(`Locked. ${res.color} ${res.digit}. Confidence ${res.confidence} percent.`);
+                    
+                    logTerm(`Logistic Map Solved: r=${res.confidence} | x=${res.digit}`);
+                }
+            } else {
+                // PHASE 2: CALCULATING / WAITING
+                STATE.isLocked = false;
+                status.innerText = "RUNNING CHAOS ALGORITHM...";
+                status.className = "text-[10px] font-mono text-pink-500 animate-pulse mb-2";
+                
+                // Shuffle Effect
+                mainNum.className = "text-8xl font-bold text-white/10 font-[Rajdhani] tracking-tighter leading-none blur-[2px]";
+                mainNum.innerText = Math.floor(Math.random() * 10);
+                
+                attrCol.innerText = "???"; attrCol.className = "text-sm font-bold uppercase tracking-widest text-gray-600 border border-gray-700 px-3 py-1 rounded";
+                attrSize.innerText = "???"; attrSize.className = "text-sm font-bold uppercase tracking-widest text-gray-600 border border-gray-700 px-3 py-1 rounded";
+                
+                confVal.innerText = "CALC...";
+                confFill.style.width = Math.random() * 30 + "%";
+            }
+        }
+
+        // Init
+        window.onload = () => {
+            // Fill fake history
+            const now = new Date();
+            const currentMins = now.getHours() * 60 + now.getMinutes();
+            for(let i=0; i<8; i++) {
+                const pMins = currentMins - (8 - i);
+                const pid = `20260117100010${String(pMins).padStart(3, '0')}`;
+                addHistory(pid, calculateResult(pid));
+            }
+            
+            // Start Loop
+            setInterval(updateGame, 1000);
+            updateGame();
+            
+            // Intro Voice
+            setTimeout(() => {
+                logTerm("Math Core initialized.");
+                logTerm("Waiting for voice authorization...");
+            }, 1000);
+        };
+
+    </script>
+</body>
+</html>
